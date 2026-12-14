@@ -28,3 +28,4 @@ dialog form{display:grid;gap:12px}dialog h2{margin:0 0 4px}.ft{display:flex;flex
 #bn:not([hidden]){display:flex;position:fixed;bottom:0;left:0;right:0;background:var(--sf);border-top:1px solid var(--bd);padding:8px 8px calc(8px + env(safe-area-inset-bottom));z-index:3}#bn a{flex:1;text-align:center}.chip{display:none}}
 nav a{white-space:nowrap}@media(max-width:767px){#bn a{font-size:12px;padding:8px 2px}}
 .seg{display:flex;gap:4px;margin-left:auto}.seg .chip{cursor:pointer;background:transparent;color:var(--mu)}.seg .chip.on{background:var(--tn);color:var(--ac)}@media(max-width:767px){.seg .chip{display:inline-block}.top input{min-width:0}}
+.more{padding:16px;text-align:center}

@@ -36,18 +36,27 @@ function rows(d) {
   if (!d.files.length) return '<p class="empty">📂 Tidak ada berkas di sini</p>';
   return d.files.map(f => { S.files[f.id] = f; const fo = f.mimeType.endsWith('folder'); return `<div class="row" data-id="${f.id}"><span>${fo ? '📁' : '📄'}</span><span class="nm">${esc(f.name)}</span><span class="mut hide">${tgl(f.modifiedTime)}</span><span class="mut hide">${fo ? '—' : fmt(+f.size)}</span><button class="gh mn" data-m="${f.id}" aria-label="Aksi">⋯</button></div>`; }).join('');
 }
+const io = new IntersectionObserver(es => es.forEach(e => e.isIntersecting && lagi(e.target)), { rootMargin: '300px' });
+const lanjut = x => x && x.next ? `<div class="more"><button class="btn2" id="more" data-n="${esc(x.next)}">Muat lebih banyak</button></div>` : '';
+async function lagi(b) {
+  if (b.disabled) return; b.disabled = true; b.textContent = 'Memuat…';
+  const j = await api('list', Object.assign({}, S.ld, { page: b.dataset.n })), w = b.parentElement;
+  if (!j.success) { b.disabled = false; b.textContent = 'Coba lagi'; return toast(j.message, 1); }
+  if (j.data.files.length) w.insertAdjacentHTML('beforebegin', rows(j.data));
+  if (j.data.next) { b.dataset.n = j.data.next; b.disabled = false; b.textContent = 'Muat lebih banyak'; io.unobserve(b); io.observe(b); } else w.remove();
+}
 function jelajah() {
   const st = S.stack, cur = st[st.length - 1];
   $('#view').innerHTML = `<div class="crumb">${st.map((s, i) => `<a data-i="${i}">${esc(s.n)}</a>`).join(' › ')}</div><div class="hd"><h1>${S.q ? 'Hasil: ' + esc(S.q) : esc(cur.n)}</h1><div><select id="srt"><option value="name">Nama</option><option value="date">Terakhir diubah</option></select><button class="btn" data-up>Unggah</button><button id="nf" class="btn2">+ Folder</button></div></div><div class="card tb" id="lst"></div>`;
   $('#srt').value = S.sort;
-  const d = { folder: cur.id, q: S.q, sort: S.sort, acc: S.acc };
-  swr('c_l_' + JSON.stringify(d), 'list', d, x => { const l = $('#lst'); if (l) l.innerHTML = rows(x); });
+  const d = { folder: cur.id, q: S.q, sort: S.sort, acc: S.acc }; S.ld = d;
+  swr('c_l_' + JSON.stringify(d), 'list', d, x => { const l = $('#lst'); if (!l) return; l.innerHTML = rows(x) + lanjut(x); const m = $('#more'); if (m) io.observe(m); });
 }
 function dash() {
   $('#view').innerHTML = '<h1>Selamat datang</h1><p class="mut">Ringkasan Google Drive Anda</p><div class="card pad" id="stor" style="margin-top:16px"></div><h2>Terakhir diubah</h2><div class="card tb" id="rec"></div>';
   swr('c_boot', 'boot', {}, x => {
     if (!$('#stor')) return;
-    if (!x || x.err) { $('#stor').innerHTML = '<div class="sk"></div>'; $('#rec').innerHTML = rows(x); return; }
+    if (!x || x.err) { $('#stor').innerHTML = x ? '<p class="mut">Ringkasan belum bisa dimuat.</p>' : '<div class="sk"></div>'; $('#rec').innerHTML = rows(x); return; }
     const p = x.limit ? Math.round(x.usage / x.limit * 100) : 0;
     $('#stor').innerHTML = `<b style="color:var(--tx)">Google Drive</b><div class="bar"><i class="${p > 95 ? 'hi' : ''}" style="width:${p}%"></i></div><span class="mut">${fmt(x.usage)} terpakai${x.limit ? ' dari ' + fmt(x.limit) + ' (' + p + '%)' : ''}</span>`;
     $('#rec').innerHTML = rows({ files: x.recent });
@@ -140,6 +149,7 @@ async function mulai() {
     google.accounts.id.renderButton($('#gbtn'), { theme: 'filled_blue', size: 'large', text: 'signin_with', width: 280 });
   }, 150);
 }
+document.addEventListener('click', e => { if (e.target.id === 'more') lagi(e.target); });
 function buka(f) {
   if (f.webViewLink) return window.open(f.webViewLink, '_blank', 'noopener');
   const w = window.open('', '_blank'); api('dbxOpen', { id: f.id }).then(j => { if (j.success && w) w.location = j.link; else { if (w) w.close(); toast(j.message || 'Gagal membuka berkas', 1); } });
