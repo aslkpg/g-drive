@@ -1,5 +1,5 @@
 const $ = s => document.querySelector(s);
-const S = { tok: localStorage.getItem('ad_tok'), acc: localStorage.getItem('ad_acc') || 'drive', stack: [{ id: 'root', n: localStorage.getItem('ad_acc') === 'dbx' ? 'Dropbox' : 'My Drive' }], sort: 'name', q: '', v: 'dash', files: {} };
+const S = { tok: localStorage.getItem('ad_tok'), acc: localStorage.getItem('ad_acc') || 'drive', stack: [{ id: 'root', n: localStorage.getItem('ad_acc') === 'dbx' ? 'Dropbox' : 'My Drive' }], sort: 'name', q: '', v: 'dash', files: {}, f: { type: '', mod: '0', size: '50' }, lf: { akun: '', status: '', size: '50' }, pg: { t: [''], i: 0 } };
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmt = b => !b ? '—' : b > 1e9 ? (b / 1e9).toFixed(1) + ' GB' : b > 1e6 ? (b / 1e6).toFixed(1) + ' MB' : Math.ceil(b / 1e3) + ' KB';
 const accNow = () => ['dash', 'sampah', 'log', 'akun'].includes(S.v) ? 'drive' : S.acc;
@@ -36,42 +36,50 @@ function rows(d) {
   if (!d.files.length) return '<p class="empty">📂 Tidak ada berkas di sini</p>';
   return d.files.map(f => { S.files[f.id] = f; const fo = f.mimeType.endsWith('folder'); return `<div class="row" data-id="${f.id}"><span>${fo ? '📁' : '📄'}</span><span class="nm">${esc(f.name)}</span><span class="mut hide">${tgl(f.modifiedTime)}</span><span class="mut hide">${fo ? '—' : fmt(+f.size)}</span><button class="gh mn" data-m="${f.id}" aria-label="Aksi">⋯</button></div>`; }).join('');
 }
-const io = new IntersectionObserver(es => es.forEach(e => e.isIntersecting && lagi(e.target)), { rootMargin: '300px' });
-const lanjut = x => x && x.next ? `<div class="more"><button class="btn2" id="more" data-n="${esc(x.next)}">Muat lebih banyak</button></div>` : '';
-async function lagi(b) {
-  if (b.disabled) return; b.disabled = true; b.textContent = 'Memuat…';
-  const j = await api('list', Object.assign({}, S.ld, { page: b.dataset.n })), w = b.parentElement;
-  if (!j.success) { b.disabled = false; b.textContent = 'Coba lagi'; return toast(j.message, 1); }
-  if (j.data.files.length) w.insertAdjacentHTML('beforebegin', rows(j.data));
-  if (j.data.next) { b.dataset.n = j.data.next; b.disabled = false; b.textContent = 'Muat lebih banyak'; io.unobserve(b); io.observe(b); } else w.remove();
+const OPT = (a, v) => a.map(([k, t]) => `<option value="${k}"${String(v) === k ? ' selected' : ''}>${t}</option>`).join('');
+const UKR = [['25', '25 / halaman'], ['50', '50 / halaman'], ['100', '100 / halaman']];
+const TIPE = [['', 'Semua jenis'], ['folder', 'Folder'], ['pdf', 'PDF'], ['doc', 'Dokumen'], ['sheet', 'Spreadsheet'], ['image', 'Gambar'], ['video', 'Video']];
+const WAKTU = [['0', 'Kapan saja'], ['1', '24 jam terakhir'], ['7', '7 hari terakhir'], ['30', '30 hari terakhir'], ['365', '1 tahun terakhir']];
+const fbar = () => `<div class="fb"><select data-f="type">${OPT(TIPE, S.f.type)}</select><select data-f="mod">${OPT(WAKTU, S.f.mod)}</select><select data-f="size">${OPT(UKR, S.f.size)}</select></div>`;
+const pnav = (i, nx) => `<button class="btn2" data-pg="-1" ${i ? '' : 'disabled'}>‹ Sebelumnya</button><span class="mut">Halaman ${i + 1}</span><button class="btn2" data-pg="1" ${nx ? '' : 'disabled'}>Berikutnya ›</button>`;
+function muatList(base) {
+  const d = Object.assign({}, base, { sort: S.sort, acc: accNow(), type: S.f.type, mod: S.f.mod, size: S.f.size, page: S.pg.t[S.pg.i] || '' }); S.ld = d;
+  swr('c_l_' + JSON.stringify(d), 'list', d, x => { const l = $('#lst'); if (!l) return; l.innerHTML = rows(x); S.nx = x && x.next || ''; $('#pgn').innerHTML = x && x.files ? pnav(S.pg.i, S.nx) : ''; });
 }
 function jelajah() {
   const st = S.stack, cur = st[st.length - 1];
-  $('#view').innerHTML = `<div class="crumb">${st.map((s, i) => `<a data-i="${i}">${esc(s.n)}</a>`).join(' › ')}</div><div class="hd"><h1>${S.q ? 'Hasil: ' + esc(S.q) : esc(cur.n)}</h1><div><select id="srt"><option value="name">Nama</option><option value="date">Terakhir diubah</option></select><button class="btn" data-up>Unggah</button><button id="nf" class="btn2">+ Folder</button></div></div><div class="card tb" id="lst"></div>`;
-  $('#srt').value = S.sort;
-  const d = { folder: cur.id, q: S.q, sort: S.sort, acc: S.acc }; S.ld = d;
-  swr('c_l_' + JSON.stringify(d), 'list', d, x => { const l = $('#lst'); if (!l) return; l.innerHTML = rows(x) + lanjut(x); const m = $('#more'); if (m) io.observe(m); });
+  $('#view').innerHTML = `<div class="crumb">${st.map((s, i) => `<a data-i="${i}">${esc(s.n)}</a>`).join(' › ')}</div><div class="hd"><h1>${S.q ? 'Hasil: ' + esc(S.q) : esc(cur.n)}</h1><div><select id="srt"><option value="name">Nama</option><option value="date">Terakhir diubah</option></select><button class="btn" data-up>Unggah</button><button id="nf" class="btn2">+ Folder</button></div></div>${fbar()}<div class="card tb" id="lst"></div><div class="pgn" id="pgn"></div>`;
+  $('#srt').value = S.sort; muatList({ folder: cur.id, q: S.q });
 }
-function dash() {
-  $('#view').innerHTML = '<h1>Selamat datang</h1><p class="mut">Ringkasan Google Drive Anda</p><div class="card pad" id="stor" style="margin-top:16px"></div><h2>Terakhir diubah</h2><div class="card tb" id="rec"></div>';
-  swr('c_boot', 'boot', {}, x => {
-    if (!$('#stor')) return;
-    if (!x || x.err) { $('#stor').innerHTML = x ? '<p class="mut">Ringkasan belum bisa dimuat.</p>' : '<div class="sk"></div>'; $('#rec').innerHTML = rows(x); return; }
-    const p = x.limit ? Math.round(x.usage / x.limit * 100) : 0;
-    $('#stor').innerHTML = `<b style="color:var(--tx)">Google Drive</b><div class="bar"><i class="${p > 95 ? 'hi' : ''}" style="width:${p}%"></i></div><span class="mut">${fmt(x.usage)} terpakai${x.limit ? ' dari ' + fmt(x.limit) + ' (' + p + '%)' : ''}</span>`;
-    $('#rec').innerHTML = rows({ files: x.recent });
+function isiKartu(id, w) {
+  swr('c_st_' + w, 'stats', { which: w }, x => {
+    const c = $('#' + id); if (!c) return;
+    const h = `<div class="ph"><span class="pi">${w === 'drive' ? 'G' : 'D'}</span><b>${w === 'drive' ? 'Google Drive' : 'Dropbox'}</b>`;
+    if (!x) { c.innerHTML = h + '</div><div class="sk"></div><div class="sk"></div>'; return; }
+    if (x.err) { c.innerHTML = h + `<span class="chip" style="background:#fee2e2;color:#991b1b">Tidak tersedia</span></div><p class="mut" style="margin-bottom:12px">${esc(x.err)}</p>${w === 'dbx' ? '<button class="btn2" data-v="akun">Buka Akun Penyimpanan</button>' : ''}`; return; }
+    const p = x.limit ? Math.round(x.usage / x.limit * 100) : 0, n = v => v.toLocaleString('id-ID') + (x.partial ? '+' : '');
+    c.innerHTML = h + `<span class="chip">Terhubung</span></div><div class="cnt"><div><span class="mut sm">Berkas</span><b>${n(x.files)}</b></div><div><span class="mut sm">Folder</span><b>${n(x.folders)}</b></div></div><div class="bar"><i class="${p > 95 ? 'hi' : ''}" style="width:${Math.min(p, 100)}%"></i></div><span class="mut">${fmt(x.usage)}${x.limit ? ' dari ' + fmt(x.limit) + ' (' + p + '%)' : ' terpakai'}</span>`;
   });
 }
+function dash() {
+  const kt = id => `<div class="card pad" id="${id}"><div class="sk"></div></div>`;
+  $('#view').innerHTML = `<h1>Selamat datang</h1><p class="mut">${new Date().toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })} · Ringkasan penyimpanan Anda</p><div class="grid2">${kt('pd')}${kt('pb')}</div><h2>Terakhir diubah</h2><div class="card tb" id="rec"></div>`;
+  isiKartu('pd', 'drive'); isiKartu('pb', 'dbx');
+  swr('c_boot', 'boot', {}, x => { const r = $('#rec'); if (r) r.innerHTML = rows(x && x.recent ? { files: x.recent } : x); });
+}
 function sampah() {
-  $('#view').innerHTML = '<h1>Sampah</h1><p class="mut">Berkas Google Drive yang dihapus masih bisa dipulihkan.</p><div class="card tb" id="lst" style="margin-top:16px"></div>';
-  swr('c_trash', 'trashList', {}, x => { const l = $('#lst'); if (l) l.innerHTML = rows(x); });
+  $('#view').innerHTML = '<h1>Sampah</h1><p class="mut" style="margin-bottom:16px">Berkas Google Drive yang dihapus masih bisa dipulihkan.</p>' + fbar() + '<div class="card tb" id="lst"></div><div class="pgn" id="pgn"></div>';
+  muatList({ trash: 1 });
 }
 function logv() {
-  $('#view').innerHTML = '<h1>Log Aktivitas</h1><p class="mut">50 aksi terakhir yang dilakukan lewat aplikasi.</p><div class="card tb" id="lst" style="margin-top:16px"></div>';
-  swr('c_log', 'log', {}, x => {
-    const l = $('#lst'); if (!l) return;
-    l.innerHTML = !x ? '<div class="sk"></div>'.repeat(6) : x.err ? `<p class="empty">${esc(x.err)}</p>` : !x.length ? '<p class="empty">Belum ada aktivitas.</p>' :
-      x.map(r => `<div class="row" style="cursor:default"><span>${r.Status === 'Berhasil' ? '✅' : '⚠️'}</span><span class="nm" title="${esc(r.Keterangan)}">${esc(r.Aksi)} · ${esc(r['Nama Berkas'])}</span><span class="mut hide">${tgl(r.Waktu)}</span><span class="mut hide">${esc(r.Akun)} · ${esc(r.Status)}</span><span></span></div>`).join('');
+  const o = S.lf;
+  $('#view').innerHTML = `<h1>Log Aktivitas</h1><p class="mut" style="margin-bottom:16px">Riwayat aksi yang dilakukan lewat aplikasi.</p><div class="fb"><select data-l="akun">${OPT([['', 'Semua akun'], ['Google Drive', 'Google Drive'], ['Dropbox', 'Dropbox']], o.akun)}</select><select data-l="status">${OPT([['', 'Semua status'], ['Berhasil', 'Berhasil'], ['Gagal', 'Gagal']], o.status)}</select><select data-l="size">${OPT(UKR, o.size)}</select></div><div class="card tb" id="lst"></div><div class="pgn" id="pgn"></div>`;
+  const d = Object.assign({}, o, { page: S.pg.t[S.pg.i] || '' });
+  swr('c_log_' + JSON.stringify(d), 'log', d, x => {
+    const l = $('#lst'); if (!l) return; S.nx = x && x.next || '';
+    l.innerHTML = !x ? '<div class="sk"></div>'.repeat(6) : x.err ? `<p class="empty">${esc(x.err)}</p>` : !x.rows.length ? '<p class="empty">Tidak ada aktivitas yang cocok.</p>' :
+      x.rows.map(r => `<div class="row" style="cursor:default"><span>${r.Status === 'Berhasil' ? '✅' : '⚠️'}</span><span class="nm" title="${esc(r.Keterangan)}">${esc(r.Aksi)} · ${esc(r['Nama Berkas'])}</span><span class="mut hide">${tgl(r.Waktu)}</span><span class="mut hide">${esc(r.Akun)} · ${esc(r.Status)}</span><span></span></div>`).join('');
+    $('#pgn').innerHTML = x && x.rows ? pnav(S.pg.i, S.nx) : '';
   });
 }
 function akun() { setTimeout(dbxKartu, 0);
@@ -89,7 +97,7 @@ $('#fi').addEventListener('change', async e => {
   }
   e.target.value = ''; if (ok) { bersih(); toast(ok + ' berkas terunggah'); muat(); }
 });
-function muat() { document.querySelectorAll('[data-acc]').forEach(a => a.classList.toggle('on', a.dataset.acc === S.acc)); document.querySelectorAll('[data-v]').forEach(a => a.classList.toggle('on', a.dataset.v === S.v)); ({ dash, jelajah, sampah, akun, log: logv }[S.v] || dash)(); }
+function muat(keep) { if (!keep) S.pg = { t: [''], i: 0 }; document.querySelectorAll('[data-acc]').forEach(a => a.classList.toggle('on', a.dataset.acc === S.acc)); document.querySelectorAll('[data-v]').forEach(a => a.classList.toggle('on', a.dataset.v === S.v)); ({ dash, jelajah, sampah, akun, log: logv }[S.v] || dash)(); }
 async function menu(id) {
   const f = S.files[id], d = $('#dlg');
   d.innerHTML = `<h2>${esc(f.name)}</h2><div class="act">${(S.v === 'sampah' ? [['restore', 'Pulihkan'], ['purge', 'Hapus permanen']] : [['open', 'Buka'], ['share', 'Bagikan'], ['rename', 'Ganti nama'], ['trash', 'Hapus']]).map(a => `<button class="gh ${/trash|purge/.test(a[0]) ? 'red' : ''}" data-a="${a[0]}">${a[1]}</button>`).join('')}</div>`;
@@ -98,14 +106,21 @@ async function menu(id) {
 async function tulis(a, data, msg) {
   const j = await api(a, data);
   if (j.success) { bersih(); toast(msg); } else toast(j.message, 1);
-  muat();
+  muat(1);
 }
 async function aksi(f, a) {
   if (a === 'open') return buka(f);
   if (a === 'rename') { const v = await ask('Ganti nama', `<input value="${esc(f.name)}" required>`, 'Simpan'); if (v && v[0].trim()) { const el = document.querySelector(`[data-id="${f.id}"] .nm`); if (el) el.textContent = v[0].trim(); tulis('rename', { id: f.id, name: v[0].trim() }, 'Nama diganti'); } }
   if (a === 'share') {
-    const v = await ask(`Bagikan "${f.name}"`, '<input type="email" placeholder="nama@email.com" required><select><option value="viewer">Viewer</option><option value="editor">Editor</option></select>', 'Lanjut'); if (!v || !v[0]) return;
-    if (await ask('Konfirmasi berbagi', `<p>Bagikan ke <b>${esc(v[0])}</b> sebagai ${esc(v[1])}?</p>`, 'Ya, bagikan')) tulis('share', { id: f.id, name: f.name, email: v[0], role: v[1] }, 'Berhasil dibagikan');
+    const v = await ask(`Bagikan "${f.name}"`, `<select onchange="this.form.querySelectorAll('.em').forEach(e=>e.hidden=this.value==='link')"><option value="email">Undang lewat email</option><option value="link">Siapa saja yang punya tautan (tanpa email)</option></select><input class="em" type="email" placeholder="nama@email.com"><select class="em"><option value="viewer">Viewer</option><option value="editor">Editor</option></select>`, 'Lanjut'); if (!v) return;
+    if (v[0] === 'link') {
+      if (!await ask('Buat tautan publik?', '<p>Siapa pun yang memiliki tautan dapat melihat berkas ini.</p>', 'Buat tautan')) return;
+      const j = await api('link', { id: f.id, name: f.name }); if (!j.success) return toast(j.message, 1);
+      bersih(); const c = await ask('Tautan siap dibagikan', `<input readonly value="${esc(j.link)}" onfocus="this.select()">`, 'Salin tautan');
+      if (c) { try { await navigator.clipboard.writeText(j.link); toast('Tautan disalin'); } catch (x) { toast('Salin manual dari kolom tautan', 1); } } return;
+    }
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v[1])) return toast('Masukkan alamat email yang valid.', 1);
+    if (await ask('Konfirmasi berbagi', `<p>Bagikan ke <b>${esc(v[1])}</b> sebagai ${esc(v[2])}?</p>`, 'Ya, bagikan')) tulis('share', { id: f.id, name: f.name, email: v[1], role: v[2] }, 'Berhasil dibagikan');
   }
   if (a === 'restore') return tulis('restore', { id: f.id, name: f.name }, 'Berkas dipulihkan');
   if (a === 'purge') { if (!await ask('Hapus permanen?', '<p>Tindakan ini tidak dapat dibatalkan.</p><p>Ketik <b>DELETE</b> untuk melanjutkan.</p><input placeholder="DELETE">', 'Hapus permanen', { danger: 1, need: 'DELETE' })) return; return tulis('purge', { id: f.id, name: f.name }, 'Dihapus permanen'); }
@@ -125,10 +140,10 @@ document.addEventListener('click', async e => {
   if (v) { S.v = v.dataset.v; if (S.v === 'jelajah' && !S.q) S.stack = S.stack.slice(0, 1); muat(); }
   if (t.id === 'nf') { const x = await ask('Folder baru', '<input placeholder="Nama folder" required>', 'Buat'); if (x && x[0].trim()) tulis('mkdir', { name: x[0].trim(), folder: S.stack[S.stack.length - 1].id }, 'Folder dibuat'); }
 });
-document.addEventListener('change', e => { if (e.target.id === 'srt') { S.sort = e.target.value; jelajah(); } });
+document.addEventListener('change', e => { if (e.target.id === 'srt') { S.sort = e.target.value; S.pg = { t: [''], i: 0 }; jelajah(); } });
 document.addEventListener('pointerover', e => { // pra-muat folder saat kursor menyentuh: klik terasa instan
   const r = e.target.closest('.row'), f = r && S.files[r.dataset.id]; if (!f || !f.mimeType.endsWith('folder') || r.dataset.pf) return; r.dataset.pf = 1;
-  const d = { folder: f.id, q: '', sort: S.sort, acc: S.acc };
+  const d = { folder: f.id, q: '', sort: S.sort, acc: S.acc, type: S.f.type, mod: S.f.mod, size: S.f.size, page: '' };
   api('list', d).then(j => { if (j.success) try { localStorage.setItem('c_l_' + JSON.stringify(d), JSON.stringify(j.data)); } catch (x) {} });
 });
 let tm; $('#q').addEventListener('input', e => { clearTimeout(tm); tm = setTimeout(() => { S.q = e.target.value.trim(); S.v = 'jelajah'; muat(); }, 350); });
@@ -149,7 +164,8 @@ async function mulai() {
     google.accounts.id.renderButton($('#gbtn'), { theme: 'filled_blue', size: 'large', text: 'signin_with', width: 280 });
   }, 150);
 }
-document.addEventListener('click', e => { if (e.target.id === 'more') lagi(e.target); });
+document.addEventListener('change', e => { const f = e.target.dataset.f, l = e.target.dataset.l; if (f) { S.f[f] = e.target.value; S.pg = { t: [''], i: 0 }; muat(1); } else if (l) { S.lf[l] = e.target.value; S.pg = { t: [''], i: 0 }; logv(); } });
+document.addEventListener('click', e => { const b = e.target.closest('[data-pg]'); if (!b || b.disabled) return; const n = +b.dataset.pg; if (n > 0) S.pg.t[S.pg.i + 1] = S.nx; S.pg.i += n; muat(1); scrollTo({ top: 0 }); });
 function buka(f) {
   if (f.webViewLink) return window.open(f.webViewLink, '_blank', 'noopener');
   const w = window.open('', '_blank'); api('dbxOpen', { id: f.id }).then(j => { if (j.success && w) w.location = j.link; else { if (w) w.close(); toast(j.message || 'Gagal membuka berkas', 1); } });
