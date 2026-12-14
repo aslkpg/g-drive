@@ -24,9 +24,9 @@ const bersih = () => Object.keys(localStorage).filter(k => k.startsWith('c_')).f
 function ask(title, body, ok, o = {}) {
   return new Promise(r => {
     const d = $('#dlg');
-    d.innerHTML = `<form method="dialog"><h2>${esc(title)}</h2>${body}<div class="ft"><button value="ok" class="btn ${o.danger ? 'dg' : ''}" id="okb">${esc(ok)}</button><button value="x" class="btn2">Batal</button></div></form>`;
+    d.innerHTML = `<form method="dialog" novalidate><h2>${esc(title)}</h2>${body}<div class="ft"><button value="ok" class="btn ${o.danger ? 'dg' : ''}" id="okb">${esc(ok)}</button><button value="x" class="btn2">Batal</button></div></form>`;
     const i = d.querySelector('input'); if (o.need) { $('#okb').disabled = true; i.oninput = () => $('#okb').disabled = i.value !== o.need; }
-    d.onclose = () => r(d.returnValue === 'ok' ? [...d.querySelectorAll('input,select')].map(x => x.value) : null);
+    d.onclose = () => { if (d.returnValue !== 'ok') return r(null); const els = [...d.querySelectorAll('input,select')], a = els.map(x => x.value); a.n = {}; els.forEach(x => { if (x.name) a.n[x.name] = x.value; }); r(a); };
     d.showModal(); if (i) i.focus();
   });
 }
@@ -34,7 +34,7 @@ function rows(d) {
   if (!d) return '<div class="sk"></div>'.repeat(6);
   if (d.err) return `<p class="empty">${esc(d.err)}</p>`;
   if (!d.files.length) return '<p class="empty">📂 Tidak ada berkas di sini</p>';
-  return d.files.map(f => { S.files[f.id] = f; const fo = f.mimeType.endsWith('folder'); return `<div class="row" data-id="${f.id}"><span>${fo ? '📁' : '📄'}</span><span class="nm">${esc(f.name)}${f.shared ? '<span class="sh" title="Sudah dibagikan">Dibagikan</span>' : ''}</span><span class="mut hide">${tgl(f.modifiedTime)}</span><span class="mut hide">${fo ? '—' : fmt(+f.size)}</span><button class="gh mn" data-m="${f.id}" aria-label="Aksi">⋯</button></div>`; }).join('');
+  return d.files.map(f => { S.files[f.id] = f; const fo = f.mimeType.endsWith('folder'); return `<div class="row" data-id="${f.id}"><span>${fo ? '📁' : '📄'}</span><span class="nm">${esc(f.name)}${f.shared ? '<span class="sh" title="Sudah dibagikan">Dibagikan</span>' : ''}</span><span class="mut hide">${tgl(f.modifiedTime)}</span><span class="mut hide">${fo ? '—' : fmt(+f.size)}</span>${f.shared && S.v !== 'sampah' ? '<button class="gh mn" data-cp="' + f.id + '" title="Salin tautan" aria-label="Salin tautan">🔗</button>' : '<span></span>'}<button class="gh mn" data-m="${f.id}" aria-label="Aksi">⋯</button></div>`; }).join('');
 }
 const OPT = (a, v) => a.map(([k, t]) => `<option value="${k}"${String(v) === k ? ' selected' : ''}>${t}</option>`).join('');
 const UKR = [['25', '25 / halaman'], ['50', '50 / halaman'], ['100', '100 / halaman']];
@@ -108,20 +108,25 @@ async function tulis(a, data, msg) {
   if (j.success) { bersih(); toast(msg); } else toast(j.message, 1);
   muat(1);
 }
-const pesanErr = m => /Google account|invalid.*(email|sharing)|invalid_member|unable_to_share/i.test(m) ? 'Alamat email ini tidak bisa menerima undangan. Pastikan emailnya benar, atau gunakan opsi tautan. (' + m + ')' : /not_?allowed|insufficient|no_permission|forbidden|403/i.test(m) ? 'Akun Anda tidak punya izin membagikan berkas ini. (' + m + ')' : m;
+const pesanErr = (m, mode) => /email_not_verified/i.test(m) ? 'Email akun Dropbox Anda belum diverifikasi. Verifikasi dulu di dropbox.com, lalu coba lagi. (' + m + ')' : mode !== 'email' ? 'Tautan belum bisa dibuat. Kemungkinan akun atau organisasi Anda membatasi berbagi publik, atau izin belum lengkap. (' + m + ')' : /Google account|invalid.*(email|sharing)|invalid_member|unable_to_share/i.test(m) ? 'Alamat email ini tidak bisa menerima undangan. Pastikan emailnya benar, atau gunakan opsi tautan. (' + m + ')' : /not_?allowed|insufficient|no_permission|forbidden|403/i.test(m) ? 'Akun Anda tidak punya izin membagikan berkas ini. (' + m + ')' : m;
+async function salin(f) {
+  let u = f.webViewLink;
+  if (!u) { const j = await api('dbxLink', { id: f.id }); if (!j.success || !j.link) return toast(j.message || 'Tautan belum tersedia', 1); u = j.link; }
+  try { await navigator.clipboard.writeText(u); toast('Tautan disalin'); } catch (x) { prompt('Salin tautan ini:', u); }
+}
 async function aksi(f, a) {
   if (a === 'open') return buka(f);
   if (a === 'rename') { const v = await ask('Ganti nama', `<input value="${esc(f.name)}" required>`, 'Simpan'); if (v && v[0].trim()) { const el = document.querySelector(`[data-id="${f.id}"] .nm`); if (el) el.textContent = v[0].trim(); tulis('rename', { id: f.id, name: v[0].trim() }, 'Nama diganti'); } }
   if (a === 'share') {
-    const v = await ask(`Bagikan "${f.name}"`, `<label class="sm mut">Cara berbagi</label><select onchange="const m=this.value,F=this.form;F.querySelectorAll('.em').forEach(e=>e.hidden=m!=='email');F.querySelector('.hn').textContent={email:'Penerima mendapat undangan lewat email.',view:'Siapa pun dengan tautan dapat melihat.',edit:'Siapa pun dengan tautan dapat mengedit.',off:'Tautan publik dimatikan; orang yang sudah diundang tetap punya akses.'}[m]"><option value="email">Undang lewat email</option><option value="view">Tautan: siapa saja dapat MELIHAT</option><option value="edit">Tautan: siapa saja dapat MENGEDIT</option><option value="off">Matikan tautan publik</option></select><input class="em" type="email" placeholder="nama@email.com"><select class="em"><option value="viewer">Penerima: hanya melihat</option><option value="editor">Penerima: dapat mengedit</option></select><p class="hn mut sm">Penerima mendapat undangan lewat email.</p>`, 'Lanjut'); if (!v) return;
-    const m = v[0];
-    if (m === 'email' && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v[1])) return toast('Masukkan alamat email yang valid.', 1);
-    const j = m === 'email' ? await api('share', { id: f.id, name: f.name, email: v[1], role: v[2] }) : m === 'off' ? await api('unlink', { id: f.id, name: f.name }) : await api('link', { id: f.id, name: f.name, role: m === 'edit' ? 'editor' : 'viewer' });
+    const v = await ask(`Bagikan "${f.name}"`, `<label class="sm mut">Cara berbagi</label><select name="mode" onchange="const m=this.value,F=this.form;F.querySelectorAll('.em').forEach(e=>e.hidden=m!=='email');F.querySelector('.hn').textContent={email:'Penerima mendapat undangan lewat email.',view:'Siapa pun dengan tautan dapat melihat.',edit:'Siapa pun dengan tautan dapat mengedit.',off:'Tautan publik dimatikan; orang yang sudah diundang tetap punya akses.'}[m]"><option value="email">Undang lewat email</option><option value="view">Tautan: siapa saja dapat MELIHAT</option><option value="edit">Tautan: siapa saja dapat MENGEDIT</option><option value="off">Matikan tautan publik</option></select><input class="em" name="email" type="email" placeholder="nama@email.com"><select class="em" name="role"><option value="viewer">Penerima: hanya melihat</option><option value="editor">Penerima: dapat mengedit</option></select><p class="hn mut sm">Penerima mendapat undangan lewat email.</p>`, 'Lanjut'); if (!v) return;
+    const m = v.n.mode, em = (v.n.email || '').trim();
+    if (m === 'email' && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) return toast('Masukkan alamat email yang valid.', 1);
+    const j = m === 'email' ? await api('share', { id: f.id, name: f.name, email: em, role: v.n.role }) : m === 'off' ? await api('unlink', { id: f.id, name: f.name }) : await api('link', { id: f.id, name: f.name, role: m === 'edit' ? 'editor' : 'viewer' });
     bersih(); muat(1);
-    if (!j.success) return ask('Tidak berhasil dibagikan', `<p>${esc(pesanErr(j.message))}</p>`, 'Tutup');
+    if (!j.success) return ask('Tidak berhasil dibagikan', `<p>${esc(pesanErr(j.message, m))}</p>`, 'Tutup');
     if (m === 'off') return toast('Tautan publik dimatikan');
     const url = j.link || f.webViewLink || '';
-    const c = await ask(m === 'email' ? `Dibagikan ke ${v[1]}` : 'Tautan siap dibagikan', `<p class="mut sm">${m === 'email' ? 'Undangan sudah dikirim. Anda juga bisa menyalin tautan berkas ini.' : m === 'edit' ? 'Siapa pun dengan tautan ini dapat mengedit.' : 'Siapa pun dengan tautan ini dapat melihat.'}</p><input readonly value="${esc(url)}" onfocus="this.select()">`, 'Salin tautan');
+    const c = await ask(m === 'email' ? `Dibagikan ke ${em}` : 'Tautan siap dibagikan', `<p class="mut sm">${m === 'email' ? 'Undangan sudah dikirim. Anda juga bisa menyalin tautan berkas ini.' : m === 'edit' ? 'Siapa pun dengan tautan ini dapat mengedit.' : 'Siapa pun dengan tautan ini dapat melihat.'}</p><input readonly value="${esc(url)}" onfocus="this.select()">`, 'Salin tautan');
     if (c && url) { try { await navigator.clipboard.writeText(url); toast('Tautan disalin'); } catch (x) { toast('Salin manual dari kolom tautan', 1); } }
   }
   if (a === 'restore') return tulis('restore', { id: f.id, name: f.name }, 'Berkas dipulihkan');
@@ -135,6 +140,7 @@ async function aksi(f, a) {
 }
 document.addEventListener('click', async e => {
   const t = e.target, m = t.closest('[data-m]'), r = t.closest('.row'), c = t.closest('[data-i]'), v = t.closest('[data-v]');
+  if (t.closest('[data-cp]')) return salin(S.files[t.closest('[data-cp]').dataset.cp]);
   if (m) return menu(m.dataset.m);
   if (t.closest('[data-up]')) return $('#fi').click();
   if (r && S.v !== 'sampah' && S.files[r.dataset.id]) { const f = S.files[r.dataset.id]; if (f.mimeType.endsWith('folder')) { S.q = ''; $('#q').value = ''; S.stack.push({ id: f.id, n: f.name }); S.v = 'jelajah'; muat(); } else buka(f); return; }
