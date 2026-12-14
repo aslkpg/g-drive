@@ -34,7 +34,7 @@ function rows(d) {
   if (!d) return '<div class="sk"></div>'.repeat(6);
   if (d.err) return `<p class="empty">${esc(d.err)}</p>`;
   if (!d.files.length) return '<p class="empty">📂 Tidak ada berkas di sini</p>';
-  return d.files.map(f => { S.files[f.id] = f; const fo = f.mimeType.endsWith('folder'); return `<div class="row" data-id="${f.id}"><span>${fo ? '📁' : '📄'}</span><span class="nm">${esc(f.name)}</span><span class="mut hide">${tgl(f.modifiedTime)}</span><span class="mut hide">${fo ? '—' : fmt(+f.size)}</span><button class="gh mn" data-m="${f.id}" aria-label="Aksi">⋯</button></div>`; }).join('');
+  return d.files.map(f => { S.files[f.id] = f; const fo = f.mimeType.endsWith('folder'); return `<div class="row" data-id="${f.id}"><span>${fo ? '📁' : '📄'}</span><span class="nm">${esc(f.name)}${f.shared ? '<span class="sh" title="Sudah dibagikan">Dibagikan</span>' : ''}</span><span class="mut hide">${tgl(f.modifiedTime)}</span><span class="mut hide">${fo ? '—' : fmt(+f.size)}</span><button class="gh mn" data-m="${f.id}" aria-label="Aksi">⋯</button></div>`; }).join('');
 }
 const OPT = (a, v) => a.map(([k, t]) => `<option value="${k}"${String(v) === k ? ' selected' : ''}>${t}</option>`).join('');
 const UKR = [['25', '25 / halaman'], ['50', '50 / halaman'], ['100', '100 / halaman']];
@@ -108,19 +108,21 @@ async function tulis(a, data, msg) {
   if (j.success) { bersih(); toast(msg); } else toast(j.message, 1);
   muat(1);
 }
+const pesanErr = m => /Google account|invalid.*(email|sharing)|invalid_member|unable_to_share/i.test(m) ? 'Alamat email ini tidak bisa menerima undangan. Pastikan emailnya benar, atau gunakan opsi tautan. (' + m + ')' : /not_?allowed|insufficient|no_permission|forbidden|403/i.test(m) ? 'Akun Anda tidak punya izin membagikan berkas ini. (' + m + ')' : m;
 async function aksi(f, a) {
   if (a === 'open') return buka(f);
   if (a === 'rename') { const v = await ask('Ganti nama', `<input value="${esc(f.name)}" required>`, 'Simpan'); if (v && v[0].trim()) { const el = document.querySelector(`[data-id="${f.id}"] .nm`); if (el) el.textContent = v[0].trim(); tulis('rename', { id: f.id, name: v[0].trim() }, 'Nama diganti'); } }
   if (a === 'share') {
-    const v = await ask(`Bagikan "${f.name}"`, `<select onchange="this.form.querySelectorAll('.em').forEach(e=>e.hidden=this.value==='link')"><option value="email">Undang lewat email</option><option value="link">Siapa saja yang punya tautan (tanpa email)</option></select><input class="em" type="email" placeholder="nama@email.com"><select class="em"><option value="viewer">Viewer</option><option value="editor">Editor</option></select>`, 'Lanjut'); if (!v) return;
-    if (v[0] === 'link') {
-      if (!await ask('Buat tautan publik?', '<p>Siapa pun yang memiliki tautan dapat melihat berkas ini.</p>', 'Buat tautan')) return;
-      const j = await api('link', { id: f.id, name: f.name }); if (!j.success) return toast(j.message, 1);
-      bersih(); const c = await ask('Tautan siap dibagikan', `<input readonly value="${esc(j.link)}" onfocus="this.select()">`, 'Salin tautan');
-      if (c) { try { await navigator.clipboard.writeText(j.link); toast('Tautan disalin'); } catch (x) { toast('Salin manual dari kolom tautan', 1); } } return;
-    }
-    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v[1])) return toast('Masukkan alamat email yang valid.', 1);
-    if (await ask('Konfirmasi berbagi', `<p>Bagikan ke <b>${esc(v[1])}</b> sebagai ${esc(v[2])}?</p>`, 'Ya, bagikan')) tulis('share', { id: f.id, name: f.name, email: v[1], role: v[2] }, 'Berhasil dibagikan');
+    const v = await ask(`Bagikan "${f.name}"`, `<label class="sm mut">Cara berbagi</label><select onchange="const m=this.value,F=this.form;F.querySelectorAll('.em').forEach(e=>e.hidden=m!=='email');F.querySelector('.hn').textContent={email:'Penerima mendapat undangan lewat email.',view:'Siapa pun dengan tautan dapat melihat.',edit:'Siapa pun dengan tautan dapat mengedit.',off:'Tautan publik dimatikan; orang yang sudah diundang tetap punya akses.'}[m]"><option value="email">Undang lewat email</option><option value="view">Tautan: siapa saja dapat MELIHAT</option><option value="edit">Tautan: siapa saja dapat MENGEDIT</option><option value="off">Matikan tautan publik</option></select><input class="em" type="email" placeholder="nama@email.com"><select class="em"><option value="viewer">Penerima: hanya melihat</option><option value="editor">Penerima: dapat mengedit</option></select><p class="hn mut sm">Penerima mendapat undangan lewat email.</p>`, 'Lanjut'); if (!v) return;
+    const m = v[0];
+    if (m === 'email' && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v[1])) return toast('Masukkan alamat email yang valid.', 1);
+    const j = m === 'email' ? await api('share', { id: f.id, name: f.name, email: v[1], role: v[2] }) : m === 'off' ? await api('unlink', { id: f.id, name: f.name }) : await api('link', { id: f.id, name: f.name, role: m === 'edit' ? 'editor' : 'viewer' });
+    bersih(); muat(1);
+    if (!j.success) return ask('Tidak berhasil dibagikan', `<p>${esc(pesanErr(j.message))}</p>`, 'Tutup');
+    if (m === 'off') return toast('Tautan publik dimatikan');
+    const url = j.link || f.webViewLink || '';
+    const c = await ask(m === 'email' ? `Dibagikan ke ${v[1]}` : 'Tautan siap dibagikan', `<p class="mut sm">${m === 'email' ? 'Undangan sudah dikirim. Anda juga bisa menyalin tautan berkas ini.' : m === 'edit' ? 'Siapa pun dengan tautan ini dapat mengedit.' : 'Siapa pun dengan tautan ini dapat melihat.'}</p><input readonly value="${esc(url)}" onfocus="this.select()">`, 'Salin tautan');
+    if (c && url) { try { await navigator.clipboard.writeText(url); toast('Tautan disalin'); } catch (x) { toast('Salin manual dari kolom tautan', 1); } }
   }
   if (a === 'restore') return tulis('restore', { id: f.id, name: f.name }, 'Berkas dipulihkan');
   if (a === 'purge') { if (!await ask('Hapus permanen?', '<p>Tindakan ini tidak dapat dibatalkan.</p><p>Ketik <b>DELETE</b> untuk melanjutkan.</p><input placeholder="DELETE">', 'Hapus permanen', { danger: 1, need: 'DELETE' })) return; return tulis('purge', { id: f.id, name: f.name }, 'Dihapus permanen'); }
