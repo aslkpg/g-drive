@@ -23,10 +23,10 @@ async function swr(key, a, d, draw) { // tampil cache lokal seketika, segarkan d
 const bersih = () => Object.keys(localStorage).filter(k => k.startsWith('c_')).forEach(k => localStorage.removeItem(k));
 function ask(title, body, ok, o = {}) {
   return new Promise(r => {
-    const d = $('#dlg');
+    const d = document.createElement('dialog'); document.body.appendChild(d);
     d.innerHTML = `<form method="dialog" novalidate><h2>${esc(title)}</h2>${body}<div class="ft"><button value="ok" class="btn ${o.danger ? 'dg' : ''}" id="okb">${esc(ok)}</button><button value="x" class="btn2">Batal</button></div></form>`;
-    const i = d.querySelector('input'); if (o.need) { $('#okb').disabled = true; i.oninput = () => $('#okb').disabled = i.value !== o.need; }
-    d.onclose = () => { if (d.returnValue !== 'ok') return r(null); const els = [...d.querySelectorAll('input,select')], a = els.map(x => x.value); a.n = {}; els.forEach(x => { if (x.name) a.n[x.name] = x.value; }); r(a); };
+    const i = d.querySelector('input'), b = d.querySelector('#okb'); if (o.need) { b.disabled = true; i.oninput = () => b.disabled = i.value !== o.need; }
+    d.addEventListener('close', () => { let res = null; if (d.returnValue === 'ok') { const els = [...d.querySelectorAll('input,select')], a = els.map(x => x.value); a.n = {}; els.forEach(x => { if (x.name) a.n[x.name] = x.value; }); res = a; } d.remove(); r(res); });
     d.showModal(); if (i) i.focus();
   });
 }
@@ -99,9 +99,11 @@ $('#fi').addEventListener('change', async e => {
 });
 function muat(keep) { if (!keep) S.pg = { t: [''], i: 0 }; document.querySelectorAll('[data-acc]').forEach(a => a.classList.toggle('on', a.dataset.acc === S.acc)); document.querySelectorAll('[data-v]').forEach(a => a.classList.toggle('on', a.dataset.v === S.v)); ({ dash, jelajah, sampah, akun, log: logv }[S.v] || dash)(); }
 async function menu(id) {
-  const f = S.files[id], d = $('#dlg');
+  const f = S.files[id], d = document.createElement('dialog'); document.body.appendChild(d);
   d.innerHTML = `<h2>${esc(f.name)}</h2><div class="act">${(S.v === 'sampah' ? [['restore', 'Pulihkan'], ['purge', 'Hapus permanen']] : [['open', 'Buka'], ['share', 'Bagikan'], ['rename', 'Ganti nama'], ['trash', 'Hapus']]).map(a => `<button class="gh ${/trash|purge/.test(a[0]) ? 'red' : ''}" data-a="${a[0]}">${a[1]}</button>`).join('')}</div>`;
-  d.onclose = null; d.onclick = e => { const a = e.target.dataset && e.target.dataset.a; if (a) { d.close(); aksi(f, a); } else if (e.target === d) d.close(); }; d.showModal();
+  d.addEventListener('close', () => d.remove());
+  d.onclick = e => { const a = e.target.dataset && e.target.dataset.a; if (a) { d.close(); aksi(f, a); } else if (e.target === d) d.close(); };
+  d.showModal();
 }
 async function tulis(a, data, msg) {
   const j = await api(a, data);
@@ -114,21 +116,24 @@ async function salin(f) {
   if (!u) { const j = await api('dbxLink', { id: f.id }); if (!j.success || !j.link) return toast(j.message || 'Tautan belum tersedia', 1); u = j.link; }
   try { await navigator.clipboard.writeText(u); toast('Tautan disalin'); } catch (x) { prompt('Salin tautan ini:', u); }
 }
+async function bagikan(f) {
+  const v = await ask(`Bagikan "${f.name}"`, `<label class="sm mut">Cara berbagi</label><select name="mode" onchange="const m=this.value,F=this.form;F.querySelectorAll('.em').forEach(e=>e.hidden=m!=='email');F.querySelector('.hn').textContent={email:'Penerima mendapat undangan lewat email.',view:'Siapa pun dengan tautan dapat melihat.',edit:'Siapa pun dengan tautan dapat mengedit.',off:'Tautan publik dimatikan; orang yang sudah diundang tetap punya akses.'}[m]"><option value="email">Undang lewat email</option><option value="view">Tautan: siapa saja dapat MELIHAT</option><option value="edit">Tautan: siapa saja dapat MENGEDIT</option><option value="off">Matikan tautan publik</option></select><input class="em" name="email" type="email" placeholder="nama@email.com"><select class="em" name="role"><option value="viewer">Penerima: hanya melihat</option><option value="editor">Penerima: dapat mengedit</option></select><p class="hn mut sm">Penerima mendapat undangan lewat email.</p>`, 'Lanjut');
+  if (!v) return;
+  const m = v.n.mode, em = (v.n.email || '').trim();
+  if (m === 'email' && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) return toast('Masukkan alamat email yang valid.', 1);
+  toast('Memproses… mohon tunggu');
+  const j = m === 'email' ? await api('share', { id: f.id, name: f.name, email: em, role: v.n.role }) : m === 'off' ? await api('unlink', { id: f.id, name: f.name }) : await api('link', { id: f.id, name: f.name, role: m === 'edit' ? 'editor' : 'viewer' });
+  bersih(); muat(1);
+  if (!j.success) return ask('Tidak berhasil dibagikan', `<p>${esc(pesanErr(j.message, m))}</p>`, 'Tutup');
+  if (m === 'off') return toast('Tautan publik dimatikan');
+  const url = j.link || f.webViewLink || '';
+  toast(m === 'email' ? 'Berhasil dibagikan ke ' + em : 'Tautan berhasil dibuat');
+  await ask(m === 'email' ? `Dibagikan ke ${em}` : 'Tautan siap dibagikan', `<p class="mut sm">${m === 'email' ? 'Undangan sudah dikirim. Salin tautan berkas ini jika perlu.' : m === 'edit' ? 'Siapa pun dengan tautan ini dapat mengedit.' : 'Siapa pun dengan tautan ini dapat melihat.'}</p><input readonly value="${esc(url)}" onfocus="this.select()"><button type="button" class="btn" data-u="${esc(url)}" onclick="navigator.clipboard.writeText(this.dataset.u).then(()=>toast('Tautan disalin'),()=>toast('Salin manual dari kolom tautan',1))">Salin tautan</button>`, 'Tutup');
+}
 async function aksi(f, a) {
   if (a === 'open') return buka(f);
   if (a === 'rename') { const v = await ask('Ganti nama', `<input value="${esc(f.name)}" required>`, 'Simpan'); if (v && v[0].trim()) { const el = document.querySelector(`[data-id="${f.id}"] .nm`); if (el) el.textContent = v[0].trim(); tulis('rename', { id: f.id, name: v[0].trim() }, 'Nama diganti'); } }
-  if (a === 'share') {
-    const v = await ask(`Bagikan "${f.name}"`, `<label class="sm mut">Cara berbagi</label><select name="mode" onchange="const m=this.value,F=this.form;F.querySelectorAll('.em').forEach(e=>e.hidden=m!=='email');F.querySelector('.hn').textContent={email:'Penerima mendapat undangan lewat email.',view:'Siapa pun dengan tautan dapat melihat.',edit:'Siapa pun dengan tautan dapat mengedit.',off:'Tautan publik dimatikan; orang yang sudah diundang tetap punya akses.'}[m]"><option value="email">Undang lewat email</option><option value="view">Tautan: siapa saja dapat MELIHAT</option><option value="edit">Tautan: siapa saja dapat MENGEDIT</option><option value="off">Matikan tautan publik</option></select><input class="em" name="email" type="email" placeholder="nama@email.com"><select class="em" name="role"><option value="viewer">Penerima: hanya melihat</option><option value="editor">Penerima: dapat mengedit</option></select><p class="hn mut sm">Penerima mendapat undangan lewat email.</p>`, 'Lanjut'); if (!v) return;
-    const m = v.n.mode, em = (v.n.email || '').trim();
-    if (m === 'email' && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) return toast('Masukkan alamat email yang valid.', 1);
-    const j = m === 'email' ? await api('share', { id: f.id, name: f.name, email: em, role: v.n.role }) : m === 'off' ? await api('unlink', { id: f.id, name: f.name }) : await api('link', { id: f.id, name: f.name, role: m === 'edit' ? 'editor' : 'viewer' });
-    bersih(); muat(1);
-    if (!j.success) return ask('Tidak berhasil dibagikan', `<p>${esc(pesanErr(j.message, m))}</p>`, 'Tutup');
-    if (m === 'off') return toast('Tautan publik dimatikan');
-    const url = j.link || f.webViewLink || '';
-    const c = await ask(m === 'email' ? `Dibagikan ke ${em}` : 'Tautan siap dibagikan', `<p class="mut sm">${m === 'email' ? 'Undangan sudah dikirim. Anda juga bisa menyalin tautan berkas ini.' : m === 'edit' ? 'Siapa pun dengan tautan ini dapat mengedit.' : 'Siapa pun dengan tautan ini dapat melihat.'}</p><input readonly value="${esc(url)}" onfocus="this.select()">`, 'Salin tautan');
-    if (c && url) { try { await navigator.clipboard.writeText(url); toast('Tautan disalin'); } catch (x) { toast('Salin manual dari kolom tautan', 1); } }
-  }
+  if (a === 'share') { try { return await bagikan(f); } catch (x) { console.error(x); return ask('Terjadi kesalahan', `<p>${esc(x.message || x)}</p>`, 'Tutup'); } }
   if (a === 'restore') return tulis('restore', { id: f.id, name: f.name }, 'Berkas dipulihkan');
   if (a === 'purge') { if (!await ask('Hapus permanen?', '<p>Tindakan ini tidak dapat dibatalkan.</p><p>Ketik <b>DELETE</b> untuk melanjutkan.</p><input placeholder="DELETE">', 'Hapus permanen', { danger: 1, need: 'DELETE' })) return; return tulis('purge', { id: f.id, name: f.name }, 'Dihapus permanen'); }
   if (a === 'trash') {

@@ -37,3 +37,4 @@ nav a{white-space:nowrap}@media(max-width:767px){#bn a{font-size:12px;padding:8p
 @media(max-width:767px){.grid2{grid-template-columns:1fr}.ls{grid-template-columns:1fr}.lb{padding:32px 24px}.lbi ul{display:none}}
 .sh{margin-left:8px;padding:2px 8px;border-radius:99px;background:var(--tn);color:var(--ac);font-size:11px;font-weight:600;vertical-align:middle}
 .row{grid-template-columns:32px 1fr 120px 90px 40px 40px}[data-cp]{font-size:15px}@media(max-width:767px){.row{grid-template-columns:32px 1fr 40px 40px}}
+aside nav{align-content:start}dialog .btn{margin-top:4px}
