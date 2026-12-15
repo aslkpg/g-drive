@@ -30,11 +30,17 @@ function ask(title, body, ok, o = {}) {
     d.showModal(); if (i) i.focus();
   });
 }
+function ikon(f) {
+  if (f.mimeType.endsWith('folder')) return '<svg width="30" height="30" viewBox="0 0 24 24" aria-hidden="true"><path fill="#f59e0b" d="M3 6.5A2.5 2.5 0 0 1 5.5 4h4l2 2h7A2.5 2.5 0 0 1 21 8.5v9a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z"/></svg>';
+  const e = (String(f.name).indexOf('.') > 0 ? String(f.name).split('.').pop() : '').toLowerCase(), m = f.mimeType || '', has = a => a.indexOf(e) >= 0;
+  const t = /pdf/.test(m) || e === 'pdf' ? ['pdf', 'PDF'] : /document|msword|wordprocessing/.test(m) || has(['doc', 'docx', 'odt', 'rtf']) ? ['doc', 'DOC'] : /spreadsheet|excel/.test(m) || has(['xls', 'xlsx', 'csv', 'ods']) ? ['xls', 'XLS'] : /presentation|powerpoint/.test(m) || has(['ppt', 'pptx', 'odp', 'key']) ? ['ppt', 'PPT'] : /^image\//.test(m) || has(['jpg', 'jpeg', 'png', 'gif', 'webp', 'svg', 'heic', 'bmp', 'tiff']) ? ['img', 'IMG'] : /^video\//.test(m) || has(['mp4', 'mov', 'mkv', 'avi', 'webm']) ? ['vid', 'VID'] : /^audio\//.test(m) || has(['mp3', 'wav', 'm4a', 'flac', 'ogg']) ? ['aud', 'AUD'] : /zip|compressed|rar|7z/.test(m) || has(['zip', 'rar', '7z', 'tar', 'gz']) ? ['zip', 'ZIP'] : /^text\//.test(m) || has(['txt', 'md', 'log', 'json', 'xml', 'html', 'css', 'js']) ? ['txt', (e || 'txt').slice(0, 4).toUpperCase()] : ['oth', (e || 'file').slice(0, 4).toUpperCase()];
+  return `<span class="fi t-${t[0]}">${esc(t[1])}</span>`;
+}
 function rows(d) {
   if (!d) return '<div class="sk"></div>'.repeat(6);
   if (d.err) return `<p class="empty">${esc(d.err)}</p>`;
   if (!d.files.length) return '<p class="empty">📂 Tidak ada berkas di sini</p>';
-  return d.files.map(f => { S.files[f.id] = f; const fo = f.mimeType.endsWith('folder'); return `<div class="row" data-id="${f.id}"><span>${fo ? '📁' : '📄'}</span><span class="nm">${esc(f.name)}${f.shared ? '<span class="sh" title="Sudah dibagikan">Dibagikan</span>' : ''}</span><span class="mut hide">${tgl(f.modifiedTime)}</span><span class="mut hide">${fo ? '—' : fmt(+f.size)}</span>${f.shared && S.v !== 'sampah' ? '<button class="gh mn" data-cp="' + f.id + '" title="Salin tautan" aria-label="Salin tautan">🔗</button>' : '<span></span>'}<button class="gh mn" data-m="${f.id}" aria-label="Aksi">⋯</button></div>`; }).join('');
+  return d.files.map(f => { S.files[f.id] = f; const fo = f.mimeType.endsWith('folder'); return `<div class="row" data-id="${f.id}"><span>${ikon(f)}</span><span class="nm">${esc(f.name)}${f.shared ? '<span class="sh" title="Sudah dibagikan">Dibagikan</span>' : ''}</span><span class="mut hide">${tgl(f.modifiedTime)}</span><span class="mut hide">${fo ? '—' : fmt(+f.size)}</span>${f.shared && S.v !== 'sampah' ? '<button class="gh mn" data-cp="' + f.id + '" title="Salin tautan" aria-label="Salin tautan">🔗</button>' : '<span></span>'}<button class="gh mn" data-m="${f.id}" aria-label="Aksi">⋯</button></div>`; }).join('');
 }
 const OPT = (a, v) => a.map(([k, t]) => `<option value="${k}"${String(v) === k ? ' selected' : ''}>${t}</option>`).join('');
 const UKR = [['25', '25 / halaman'], ['50', '50 / halaman'], ['100', '100 / halaman']];
@@ -100,7 +106,7 @@ $('#fi').addEventListener('change', async e => {
 function muat(keep) { if (!keep) S.pg = { t: [''], i: 0 }; document.querySelectorAll('[data-acc]').forEach(a => a.classList.toggle('on', a.dataset.acc === S.acc)); document.querySelectorAll('[data-v]').forEach(a => a.classList.toggle('on', a.dataset.v === S.v)); ({ dash, jelajah, sampah, akun, log: logv }[S.v] || dash)(); }
 async function menu(id) {
   const f = S.files[id], d = document.createElement('dialog'); document.body.appendChild(d);
-  d.innerHTML = `<h2>${esc(f.name)}</h2><div class="act">${(S.v === 'sampah' ? [['restore', 'Pulihkan'], ['purge', 'Hapus permanen']] : [['open', 'Buka'], ['share', 'Bagikan'], ['rename', 'Ganti nama'], ['trash', 'Hapus']]).map(a => `<button class="gh ${/trash|purge/.test(a[0]) ? 'red' : ''}" data-a="${a[0]}">${a[1]}</button>`).join('')}</div>`;
+  d.innerHTML = `<h2>${esc(f.name)}</h2><div class="act">${(S.v === 'sampah' ? [['restore', 'Pulihkan'], ['purge', 'Hapus permanen']] : [['open', 'Buka'], ['share', 'Bagikan'], ['rename', 'Ganti nama'], ['move', 'Pindahkan ke folder…'], ['copy', 'Salin ke folder…'], ['trash', 'Hapus']]).map(a => `<button class="gh ${/trash|purge/.test(a[0]) ? 'red' : ''}" data-a="${a[0]}">${a[1]}</button>`).join('')}</div>`;
   d.addEventListener('close', () => d.remove());
   d.onclick = e => { const a = e.target.dataset && e.target.dataset.a; if (a) { d.close(); aksi(f, a); } else if (e.target === d) d.close(); };
   d.showModal();
@@ -115,6 +121,31 @@ async function salin(f) {
   let u = f.webViewLink;
   if (!u) { const j = await api('dbxLink', { id: f.id }); if (!j.success || !j.link) return toast(j.message || 'Tautan belum tersedia', 1); u = j.link; }
   try { await navigator.clipboard.writeText(u); toast('Tautan disalin'); } catch (x) { prompt('Salin tautan ini:', u); }
+}
+function pilihFolder(f, mode) {
+  return new Promise(res => {
+    const acc = S.acc, st = [{ id: 'root', n: acc === 'dbx' ? 'Dropbox' : 'My Drive' }]; let tok = [''], i = 0, nx = '';
+    const d = document.createElement('dialog'); document.body.appendChild(d);
+    const draw = async () => {
+      const cur = st[st.length - 1];
+      d.innerHTML = `<h2>${mode === 'move' ? 'Pindahkan' : 'Salin'} "${esc(f.name)}"</h2><div class="crumb sm">${st.map((s, k) => `<a data-k="${k}">${esc(s.n)}</a>`).join(' › ')}</div><div class="card pk" id="pk"><div class="sk"></div></div><div class="pgn"><button type="button" class="btn2" data-p="-1" ${i ? '' : 'disabled'}>‹</button><button type="button" class="btn2" data-p="1" disabled>›</button></div><div class="ft"><button type="button" class="btn" data-ok="1">${mode === 'move' ? 'Pindahkan ke sini' : 'Salin ke sini'}</button><button type="button" class="btn2" data-x="1">Batal</button></div>`;
+      const j = await api('list', { folder: cur.id, q: '', sort: 'name', acc, type: 'folder', mod: '0', size: '50', page: tok[i] || '' }), pk = d.querySelector('#pk'); if (!pk) return;
+      if (!j.success) { pk.innerHTML = `<p class="empty">${esc(j.message)}</p>`; return; }
+      nx = j.data.next || ''; const nb = d.querySelector('[data-p="1"]'); if (nb) nb.disabled = !nx;
+      const fs = j.data.files.filter(x => x.id !== f.id && x.mimeType.endsWith('folder'));
+      pk.innerHTML = fs.length ? fs.map(x => `<div class="row" data-go="${x.id}" data-n="${esc(x.name)}"><span>${ikon(x)}</span><span class="nm">${esc(x.name)}</span></div>`).join('') : '<p class="empty">Tidak ada subfolder di sini</p>';
+    };
+    d.onclick = e => {
+      const t = e.target, k = t.closest('[data-k]'), g = t.closest('[data-go]'), p = t.closest('[data-p]');
+      if (t.dataset.x) return d.close();
+      if (t.dataset.ok) { res(st[st.length - 1].id); return d.close(); }
+      if (k) { st.length = +k.dataset.k + 1; tok = ['']; i = 0; return draw(); }
+      if (g) { st.push({ id: g.dataset.go, n: g.dataset.n }); tok = ['']; i = 0; return draw(); }
+      if (p && !p.disabled) { const n = +p.dataset.p; if (n > 0) tok[i + 1] = nx; i += n; return draw(); }
+    };
+    d.addEventListener('close', () => { d.remove(); res(null); });
+    d.showModal(); draw();
+  });
 }
 async function bagikan(f) {
   const v = await ask(`Bagikan "${f.name}"`, `<label class="sm mut">Cara berbagi</label><select name="mode" onchange="const m=this.value,F=this.form;F.querySelectorAll('.em').forEach(e=>e.hidden=m!=='email');F.querySelector('.hn').textContent={email:'Penerima mendapat undangan lewat email.',view:'Siapa pun dengan tautan dapat melihat.',edit:'Siapa pun dengan tautan dapat mengedit.',off:'Tautan publik dimatikan; orang yang sudah diundang tetap punya akses.'}[m]"><option value="email">Undang lewat email</option><option value="view">Tautan: siapa saja dapat MELIHAT</option><option value="edit">Tautan: siapa saja dapat MENGEDIT</option><option value="off">Matikan tautan publik</option></select><input class="em" name="email" type="email" placeholder="nama@email.com"><select class="em" name="role"><option value="viewer">Penerima: hanya melihat</option><option value="editor">Penerima: dapat mengedit</option></select><p class="hn mut sm">Penerima mendapat undangan lewat email.</p>`, 'Lanjut');
@@ -134,6 +165,14 @@ async function aksi(f, a) {
   if (a === 'open') return buka(f);
   if (a === 'rename') { const v = await ask('Ganti nama', `<input value="${esc(f.name)}" required>`, 'Simpan'); if (v && v[0].trim()) { const el = document.querySelector(`[data-id="${f.id}"] .nm`); if (el) el.textContent = v[0].trim(); tulis('rename', { id: f.id, name: v[0].trim() }, 'Nama diganti'); } }
   if (a === 'share') { try { return await bagikan(f); } catch (x) { console.error(x); return ask('Terjadi kesalahan', `<p>${esc(x.message || x)}</p>`, 'Tutup'); } }
+  if (a === 'move' || a === 'copy') {
+    if (a === 'copy' && f.mimeType.endsWith('folder') && S.acc !== 'dbx') return toast('Google Drive tidak mendukung menyalin folder. Gunakan Pindahkan.', 1);
+    const dest = await pilihFolder(f, a); if (!dest) return;
+    const cur = S.q ? '' : S.stack[S.stack.length - 1].id;
+    if (a === 'move' && dest === cur) return toast('Berkas sudah berada di folder ini.', 1);
+    toast('Memproses… mohon tunggu');
+    return tulis(a, { id: f.id, name: f.name, dest, newName: a === 'copy' && dest === cur ? 'Salinan dari ' + f.name : f.name }, a === 'move' ? 'Berhasil dipindahkan' : 'Berhasil disalin');
+  }
   if (a === 'restore') return tulis('restore', { id: f.id, name: f.name }, 'Berkas dipulihkan');
   if (a === 'purge') { if (!await ask('Hapus permanen?', '<p>Tindakan ini tidak dapat dibatalkan.</p><p>Ketik <b>DELETE</b> untuk melanjutkan.</p><input placeholder="DELETE">', 'Hapus permanen', { danger: 1, need: 'DELETE' })) return; return tulis('purge', { id: f.id, name: f.name }, 'Dihapus permanen'); }
   if (a === 'trash') {
